@@ -1,0 +1,4 @@
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^? ntp1.corp.example.com         0   6     0     -     +0ns[   +0ns] +/-    0ns
+^? ntp2.corp.example.com         0   6     0     -     +0ns[   +0ns] +/-    0ns

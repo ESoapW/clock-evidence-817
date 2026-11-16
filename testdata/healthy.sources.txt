@@ -1,0 +1,4 @@
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^* ntp1.corp.example.com         1   6   377    23   +123us[ +234us] +/-  567us
+^+ ntp2.corp.example.com         1   6   377    45   -234us[ -123us] +/-  678us

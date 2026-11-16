@@ -1,110 +1,90 @@
 // a817scan: single-host ISO 27001 A.8.17 readiness scan.
-// Reads `chronyc tracking` and `chronyc sources` output from files or stdin
-// and reports the evidence gaps an auditor will flag.
+//
+// It parses captured `chronyc tracking` and `chronyc sources` output from
+// files, optionally compares the selected source against an approved-source
+// policy file, and writes a Markdown evidence note.
+//
+// Exit codes: 0 = no gaps found, 1 = gaps found, 2 = usage or I/O error.
 package main
 
 import (
-	"bufio"
+	"flag"
 	"fmt"
 	"os"
-	"strconv"
-	"strings"
+	"time"
+
+	"clock-evidence-817/internal/check"
+	"clock-evidence-817/internal/chrony"
+	"clock-evidence-817/internal/policy"
+	"clock-evidence-817/internal/report"
 )
 
-// Tracking holds the fields of `chronyc tracking` we check in v0.
-type Tracking struct {
-	Stratum      int
-	RefID        string
-	SystemTime   string
-	LeapStatus   string
-	RootDispersion string
-}
-
-func parseTracking(lines []string) Tracking {
-	t := Tracking{}
-	for _, ln := range lines {
-		k, v, ok := strings.Cut(ln, ":")
-		if !ok {
-			continue
-		}
-		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		switch k {
-		case "Stratum":
-			t.Stratum, _ = strconv.Atoi(v)
-		case "Reference ID":
-			t.RefID = v
-		case "System time":
-			t.SystemTime = v
-		case "Leap status":
-			t.LeapStatus = v
-		case "Root dispersion":
-			t.RootDispersion = v
-		}
-	}
-	return t
-}
-
-// CheckSources returns one finding per source line of `chronyc sources`:
-// reach is octal in chrony output; 0 means the source is unreachable.
-func CheckSources(lines []string) []string {
-	var findings []string
-	for _, ln := range lines {
-		f := strings.Fields(ln)
-		if len(f) < 7 || (f[0] != "^*" && f[0] != "^+" && f[0] != "^?" && f[0] != "^-" && f[0] != "^x") {
-			continue
-		}
-		reach, err := strconv.ParseInt(f[6], 8, 64)
-		if err == nil && reach == 0 {
-			findings = append(findings, "source "+f[1]+" has reach 0 (unreachable)")
-		}
-	}
-	return findings
-}
-
-func readLines(path string) []string {
-	var src *os.File = os.Stdin
-	if path != "" {
-		f, err := os.Open(path)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "open:", err)
-			os.Exit(2)
-		}
-		defer f.Close()
-		src = f
-	}
-	var out []string
-	sc := bufio.NewScanner(src)
-	for sc.Scan() {
-		out = append(out, sc.Text())
-	}
-	return out
+func fatal(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "a817scan: "+format+"\n", args...)
+	os.Exit(2)
 }
 
 func main() {
-	var trackFile, srcFile string
-	if len(os.Args) > 1 {
-		trackFile = os.Args[1]
+	trackingPath := flag.String("tracking", "", "file containing captured `chronyc tracking` output (required)")
+	sourcesPath := flag.String("sources", "", "file containing captured `chronyc sources` output (required)")
+	policyPath := flag.String("policy", "", "approved-source policy file (text: one host per line, or JSON list/object); if omitted, the approved-source check is reported as a gap")
+	outPath := flag.String("out", "", "write the Markdown report to this file instead of stdout")
+	maxDisp := flag.Float64("max-root-dispersion", 1.0, "root dispersion threshold in seconds (local default, not an ISO 27001 limit)")
+	maxOffset := flag.Float64("max-offset", 1.0, "system time offset threshold in seconds (local default, not an ISO 27001 limit)")
+	flag.Parse()
+
+	if *trackingPath == "" || *sourcesPath == "" {
+		flag.Usage()
+		fatal("-tracking and -sources are both required")
 	}
-	if len(os.Args) > 2 {
-		srcFile = os.Args[2]
+
+	trackingRaw, err := os.ReadFile(*trackingPath)
+	if err != nil {
+		fatal("read tracking file: %v", err)
 	}
-	t := parseTracking(readLines(trackFile))
-	fmt.Println("A.8.17 readiness scan (v0)")
-	fmt.Printf("  Stratum: %d  Reference: %s  Leap: %s\n", t.Stratum, t.RefID, t.LeapStatus)
-	var gaps []string
-	if t.Stratum == 0 || t.Stratum >= 16 {
-		gaps = append(gaps, "stratum indicates UNSYNCED clock (auditor will flag)")
+	sourcesRaw, err := os.ReadFile(*sourcesPath)
+	if err != nil {
+		fatal("read sources file: %v", err)
 	}
-	if t.LeapStatus != "" && t.LeapStatus != "Normal" {
-		gaps = append(gaps, "leap status not Normal: "+t.LeapStatus)
+
+	var pol *policy.Policy
+	if *policyPath != "" {
+		raw, err := os.ReadFile(*policyPath)
+		if err != nil {
+			fatal("read policy file: %v", err)
+		}
+		p, err := policy.Load(string(raw))
+		if err != nil {
+			fatal("policy file: %v", err)
+		}
+		pol = &p
 	}
-	if srcFile != "" {
-		gaps = append(gaps, CheckSources(readLines(srcFile))...)
+
+	tracking := chrony.ParseTracking(string(trackingRaw))
+	sources := chrony.ParseSources(string(sourcesRaw))
+	findings := check.Run(tracking, sources, pol, check.Options{
+		MaxRootDispersion: *maxDisp,
+		MaxSystemOffset:   *maxOffset,
+	})
+
+	md := report.Render(report.Input{
+		Tracking: tracking,
+		Sources:  sources,
+		Policy:   pol,
+		Findings: findings,
+		When:     time.Now(),
+	})
+
+	if *outPath != "" {
+		if err := os.WriteFile(*outPath, []byte(md), 0o644); err != nil {
+			fatal("write report: %v", err)
+		}
+		fmt.Fprintf(os.Stderr, "report written to %s (%d gap(s))\n", *outPath, check.Gaps(findings))
+	} else {
+		fmt.Print(md)
 	}
-	if len(gaps) == 0 {
-		fmt.Println("  No v0 gaps found. Full evidence pack checks pending (see VALIDATION.md).")
-	}
-	for _, g := range gaps {
-		fmt.Println("  GAP:", g)
+
+	if check.Gaps(findings) > 0 {
+		os.Exit(1)
 	}
 }

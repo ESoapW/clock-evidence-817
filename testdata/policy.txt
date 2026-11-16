@@ -1,0 +1,3 @@
+# Approved corporate time sources (example policy)
+ntp1.corp.example.com
+ntp2.corp.example.com

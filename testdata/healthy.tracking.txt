@@ -1,0 +1,13 @@
+Reference ID    : C0A80101 (ntp1.corp.example.com)
+Stratum         : 2
+Ref time (UTC)  : Mon Nov 16 20:31:12 2026
+System time     : 0.000123456 seconds fast of NTP time
+Last offset     : +0.000098765 seconds
+RMS offset      : 0.000234567 seconds
+Frequency       : 12.345 ppm slow
+Residual freq   : +0.001 ppm
+Skew            : 0.123 ppm
+Root delay      : 0.001234567 seconds
+Root dispersion : 0.002345678 seconds
+Update interval : 64.5 seconds
+Leap status     : Normal

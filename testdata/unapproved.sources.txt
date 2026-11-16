@@ -1,0 +1,4 @@
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^* time1.google.com              1   6   377     9    +12us[  +15us] +/-  234us
+^+ time2.google.com              1   6   377    21    -34us[  -30us] +/-  345us
