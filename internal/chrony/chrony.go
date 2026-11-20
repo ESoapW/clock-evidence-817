@@ -112,7 +112,10 @@ func ParseSources(text string) []Source {
 			continue
 		}
 		f := strings.Fields(trimmed)
-		if len(f) < 6 {
+		if len(f) < 6 || len(f[0]) < 2 {
+			// Not a source line: too few fields, or the mode/state field
+			// is a bare "^" with no state character (f[0][1] below would
+			// panic). Malformed lines are skipped, as with headers.
 			continue
 		}
 		s := Source{

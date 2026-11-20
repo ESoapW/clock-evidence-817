@@ -86,3 +86,27 @@ func TestParseSourcesIgnoresHeaders(t *testing.T) {
 		t.Errorf("headers parsed as %d sources", len(srcs))
 	}
 }
+
+func TestParseSourcesBareCaretLineDoesNotPanic(t *testing.T) {
+	// A sources line whose first field is a bare "^" (no state character,
+	// e.g. from a corrupted capture or a hand-edited file) used to panic
+	// in ParseSources with an index-out-of-range on f[0][1]. It must be
+	// skipped like any other malformed line, and must not take the valid
+	// source on the next line down with it.
+	srcs := ParseSources("MS Name/IP address  Stratum Poll Reach LastRx Last sample\n" +
+		"^  ntp1.corp.example.com         1   6   377    23   +123us[ +234us] +/-  567us\n" +
+		"^* ntp2.corp.example.com         1   6   377    45   -234us[ -123us] +/-  678us\n")
+	if len(srcs) != 1 {
+		t.Fatalf("got %d sources, want 1 (only the well-formed line)", len(srcs))
+	}
+	if srcs[0].Name != "ntp2.corp.example.com" || !srcs[0].Selected() {
+		t.Errorf("surviving source = %+v, want the selected ntp2 line", srcs[0])
+	}
+}
+
+func TestParseSourcesBareCaretAlone(t *testing.T) {
+	srcs := ParseSources("^  ntp1.corp.example.com         1   6   377    23   +123us[ +234us] +/-  567us\n")
+	if len(srcs) != 0 {
+		t.Errorf("bare-^ line parsed as %d sources, want 0", len(srcs))
+	}
+}
