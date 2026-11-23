@@ -17,6 +17,8 @@ type Tracking struct {
 	SystemOffset   float64 // seconds, signed: positive = fast, negative = slow
 	SystemOffsetOK bool    // the System time field parsed
 	RootDelay      float64 // seconds
+	RootDelayOK    bool    // the Root delay field parsed (a missing or
+	// unparseable value must not be reported as 0)
 	RootDispersion float64 // seconds
 	RootDispOK     bool
 	LeapStatus     string // "Normal", "Insert second", "Not synchronised", ...
@@ -67,7 +69,10 @@ func ParseTracking(text string) Tracking {
 		case "Root delay":
 			t.Raw["rootdelay"] = strings.TrimSpace(ln)
 			if f := strings.Fields(val); len(f) >= 1 {
-				t.RootDelay, _ = strconv.ParseFloat(f[0], 64)
+				if d, err := strconv.ParseFloat(f[0], 64); err == nil {
+					t.RootDelay = d
+					t.RootDelayOK = true
+				}
 			}
 		case "Root dispersion":
 			t.Raw["dispersion"] = strings.TrimSpace(ln)

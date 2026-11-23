@@ -51,6 +51,11 @@ func Render(in Input) string {
 	}
 	if t.RootDispOK {
 		fmt.Fprintf(&b, "- Root dispersion: %.6f s\n", t.RootDispersion)
+	}
+	// Root delay is printed only when the field actually parsed: a missing
+	// or unparseable value must not be reported as 0.000000 s in an
+	// evidence note.
+	if t.RootDelayOK {
 		fmt.Fprintf(&b, "- Root delay: %.6f s\n", t.RootDelay)
 	}
 	if t.LeapSeen {

@@ -52,6 +52,44 @@ func TestParseTrackingUnsynced(t *testing.T) {
 	}
 }
 
+func TestParseTrackingRootDelayPresent(t *testing.T) {
+	tr := ParseTracking(fixture(t, "healthy.tracking.txt"))
+	if !tr.RootDelayOK {
+		t.Errorf("RootDelayOK = false, want true")
+	}
+	if math.Abs(tr.RootDelay-0.001234567) > 1e-12 {
+		t.Errorf("RootDelay = %v, want 0.001234567", tr.RootDelay)
+	}
+}
+
+func TestParseTrackingRootDelayMissingIsNotZero(t *testing.T) {
+	// A capture with Root dispersion but no Root delay line must not be
+	// reported as a 0.000000 s delay: the field is simply absent.
+	tr := ParseTracking("Stratum         : 2\n" +
+		"Root dispersion : 0.002345678 seconds\n" +
+		"Leap status     : Normal\n")
+	if tr.RootDelayOK {
+		t.Errorf("RootDelayOK = true with no Root delay line, want false")
+	}
+	if tr.RootDelay != 0 {
+		t.Errorf("RootDelay = %v, want 0 (unset)", tr.RootDelay)
+	}
+	if !tr.RootDispOK {
+		t.Errorf("RootDispOK = false, want true (dispersion is present)")
+	}
+}
+
+func TestParseTrackingRootDelayUnparseableIsNotZero(t *testing.T) {
+	tr := ParseTracking("Root delay      : n/a seconds\n" +
+		"Root dispersion : 0.002345678 seconds\n")
+	if tr.RootDelayOK {
+		t.Errorf("RootDelayOK = true for an unparseable value, want false")
+	}
+	if tr.RootDelay != 0 {
+		t.Errorf("RootDelay = %v, want 0 (unset)", tr.RootDelay)
+	}
+}
+
 func TestParseSourcesHealthy(t *testing.T) {
 	srcs := ParseSources(fixture(t, "healthy.sources.txt"))
 	if len(srcs) != 2 {
