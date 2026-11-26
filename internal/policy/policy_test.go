@@ -53,3 +53,29 @@ func TestLoadEmptyFails(t *testing.T) {
 		t.Error("comment-only policy should fail")
 	}
 }
+
+func TestLoadJSONObjectWithExtraFields(t *testing.T) {
+	// A policy object carrying metadata alongside the approved list
+	// (version, owner, last-updated) must still load: only the two
+	// known list keys matter, other fields are not sources.
+	p, err := Load(`{"approved_sources": ["ntp1.corp.example.com"], "version": "1", "owner": "netops", "updated": "2026-11-26"}`)
+	if err != nil {
+		t.Fatalf("object policy with extra metadata fields should load, got: %v", err)
+	}
+	if !p.Allows("ntp1.corp.example.com") {
+		t.Error("object policy should allow ntp1")
+	}
+	if len(p.Names()) != 1 {
+		t.Errorf("approved names = %v, want only ntp1", p.Names())
+	}
+}
+
+func TestLoadJSONObjectApprovedKeyWithExtraFields(t *testing.T) {
+	p, err := Load(`{"approved": ["ntp2.corp.example.com"], "notes": {"reviewed_by": "alice"}}`)
+	if err != nil {
+		t.Fatalf("object policy with 'approved' key plus extra object field should load, got: %v", err)
+	}
+	if !p.Allows("ntp2.corp.example.com") {
+		t.Error("object policy should allow ntp2")
+	}
+}

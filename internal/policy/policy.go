@@ -36,14 +36,21 @@ func Load(content string) (Policy, error) {
 			p.add(s)
 		}
 	case '{':
-		var obj map[string][]string
+		// Decode into a struct with only the known list keys, so extra
+		// fields (version, owner, last-updated, ...) in the object do
+		// not break loading: they are metadata, not sources.
+		var obj struct {
+			ApprovedSources []string `json:"approved_sources"`
+			Approved        []string `json:"approved"`
+		}
 		if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
 			return p, fmt.Errorf("parse JSON policy: %w", err)
 		}
-		for _, key := range []string{"approved_sources", "approved"} {
-			for _, s := range obj[key] {
-				p.add(s)
-			}
+		for _, s := range obj.ApprovedSources {
+			p.add(s)
+		}
+		for _, s := range obj.Approved {
+			p.add(s)
 		}
 	default:
 		for _, ln := range strings.Split(content, "\n") {
