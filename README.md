@@ -28,6 +28,8 @@ Checks performed:
   1.0 s). These are tool defaults, NOT ISO 27001 limits; the standard
   prescribes no numeric values, and the report says so wherever they appear.
 - Every source with Reach 0 (the Reach column is octal) flagged individually.
+  A Reach value that cannot be read as octal is flagged as a gap of its own
+  (the snapshot cannot evidence reachability), not reported as Reach 0.
 - Sources present but none selected (`^*`) flagged.
 - Selected source compared against an approved-source policy file; running
   without a policy is itself reported as a gap, because A.8.17 is about

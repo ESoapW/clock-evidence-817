@@ -93,11 +93,13 @@ func ParseTracking(text string) Tracking {
 
 // Source is one parsed line of `chronyc sources`.
 type Source struct {
-	Name     string // hostname or IP as printed
-	State    byte   // '*', '+', '-', '?', 'x', '~'
-	Stratum  int
-	Poll     int
-	Reach    int64 // decoded from the octal Reach column; 0 = never reached
+	Name    string // hostname or IP as printed
+	State   byte   // '*', '+', '-', '?', 'x', '~'
+	Stratum int
+	Poll    int
+	Reach   int64 // decoded from the octal Reach column; 0 = never reached
+	ReachOK bool  // the Reach column parsed as octal (an unparseable
+	// value must not be reported as Reach 0)
 	ReachRaw string
 	LastRx   string
 	Raw      string // the full original line, for evidence quoting
@@ -133,8 +135,12 @@ func ParseSources(text string) []Source {
 		s.Stratum, _ = strconv.Atoi(f[2])
 		s.Poll, _ = strconv.Atoi(f[3])
 		// The Reach column is an octal bitmask of the last 8 polls.
+		// If it does not parse as octal (a corrupted capture), the
+		// source is kept but ReachOK stays false: the check must say
+		// the value is unreadable, not claim Reach 0.
 		if r, err := strconv.ParseInt(f[4], 8, 64); err == nil {
 			s.Reach = r
+			s.ReachOK = true
 		}
 		out = append(out, s)
 	}

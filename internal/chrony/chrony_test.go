@@ -148,3 +148,40 @@ func TestParseSourcesBareCaretAlone(t *testing.T) {
 		t.Errorf("bare-^ line parsed as %d sources, want 0", len(srcs))
 	}
 }
+
+func TestParseSourcesUnparseableReachIsNotZero(t *testing.T) {
+	// A Reach value that is not valid octal ("---" from a truncated
+	// capture, "888" with non-octal digits) used to fail the octal
+	// parse silently, leaving Reach at 0, and the check then asserted
+	// "Reach 0: none of the last 8 polls succeeded" for a source whose
+	// reachability was never actually observed. The value must be
+	// marked unreadable instead; a well-formed line keeps ReachOK true.
+	srcs := ParseSources("MS Name/IP address  Stratum Poll Reach LastRx Last sample\n" +
+		"^* ntp1.corp.example.com         1   6   ---    23   +123us[ +234us] +/-  567us\n" +
+		"^+ ntp2.corp.example.com         1   6   888    45   -234us[ -123us] +/-  678us\n" +
+		"^+ ntp3.corp.example.com         1   6   377    45   -234us[ -123us] +/-  678us\n")
+	if len(srcs) != 3 {
+		t.Fatalf("got %d sources, want 3", len(srcs))
+	}
+	for _, want := range []struct {
+		i       int
+		reachOK bool
+		reach   int64
+		raw     string
+	}{
+		{0, false, 0, "---"},
+		{1, false, 0, "888"},
+		{2, true, 0o377, "377"},
+	} {
+		s := srcs[want.i]
+		if s.ReachOK != want.reachOK {
+			t.Errorf("source %d ReachOK = %v, want %v", want.i, s.ReachOK, want.reachOK)
+		}
+		if s.Reach != want.reach {
+			t.Errorf("source %d Reach = %d, want %d", want.i, s.Reach, want.reach)
+		}
+		if s.ReachRaw != want.raw {
+			t.Errorf("source %d ReachRaw = %q, want %q", want.i, s.ReachRaw, want.raw)
+		}
+	}
+}

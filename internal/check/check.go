@@ -157,8 +157,18 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 		})
 	} else {
 		unreachable := 0
+		unreadable := 0
 		for _, s := range sources {
-			if s.Reach == 0 {
+			switch {
+			case !s.ReachOK:
+				unreadable++
+				out = append(out, Finding{
+					Check:    "Time sources reachable",
+					Result:   Gap,
+					Evidence: s.Raw,
+					Note:     fmt.Sprintf("Source %s has an unreadable Reach value %q: the column could not be read as an octal bitmask, so this snapshot cannot evidence whether the source answered recent polls. Re-capture the sources output and check the line.", s.Name, s.ReachRaw),
+				})
+			case s.Reach == 0:
 				unreachable++
 				out = append(out, Finding{
 					Check:    "Time sources reachable",
@@ -168,7 +178,7 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 				})
 			}
 		}
-		if unreachable == 0 {
+		if unreachable == 0 && unreadable == 0 {
 			out = append(out, Finding{
 				Check:    "Time sources reachable",
 				Result:   Pass,
