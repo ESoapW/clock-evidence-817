@@ -30,7 +30,9 @@ Checks performed:
 - Every source with Reach 0 (the Reach column is octal) flagged individually.
   A Reach value that cannot be read as octal is flagged as a gap of its own
   (the snapshot cannot evidence reachability), not reported as Reach 0.
-- Sources present but none selected (`^*`) flagged.
+- Sources present but none selected (`^*`) flagged; if no sources are
+  listed at all, the selected-source check is a gap too (it used to
+  disappear from the report in that case).
 - Selected source compared against an approved-source policy file; running
   without a policy is itself reported as a gap, because A.8.17 is about
   synchronising to *approved* sources.

@@ -119,6 +119,51 @@ func TestUnparseableReachIsAGapNotAReachZeroClaim(t *testing.T) {
 	}
 }
 
+func TestNoSourcesStillReportsSelectedCheck(t *testing.T) {
+	// With no source lines at all, the "A time source is selected"
+	// finding used to vanish from the report entirely: no branch of
+	// the check-6 switch matched, so the report had 6 findings and
+	// the selected-source question went unanswered. It must be a GAP,
+	// and the approved-source check stays NOT CHECKED.
+	tr := chrony.ParseTracking(load(t, "healthy.tracking.txt"))
+	fs := Run(tr, nil, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 2 {
+		t.Fatalf("no sources: %d gaps, want 2 (reachability + selected); findings: %+v", n, fs)
+	}
+	if len(fs) != 7 {
+		t.Errorf("no sources: %d findings, want 7 (one per check)", len(fs))
+	}
+	got := findByCheck(fs, "A time source is selected")
+	if len(got) != 1 || got[0].Result != Gap {
+		t.Errorf("selected-source check with no sources: got %+v, want one GAP", got)
+	}
+	if got := findByCheck(fs, "Time sources reachable"); len(got) != 1 || got[0].Result != Gap {
+		t.Errorf("reachability with no sources: got %+v, want one GAP", got)
+	}
+	if got := findByCheck(fs, "Selected source is an approved source"); len(got) != 1 || got[0].Result != NotChecked {
+		t.Errorf("approved-source check with no sources: got %+v, want NOT CHECKED", got)
+	}
+}
+
+func TestNoSourcesWithoutPolicy(t *testing.T) {
+	// Same empty-sources case, but run without a policy: the
+	// approved-source check is its own GAP (no policy supplied) while
+	// the selected-source check stays a GAP, not a silent omission.
+	tr := chrony.ParseTracking(load(t, "healthy.tracking.txt"))
+	fs := Run(tr, []chrony.Source{}, nil, Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 3 {
+		t.Fatalf("no sources, no policy: %d gaps, want 3; findings: %+v", n, fs)
+	}
+	got := findByCheck(fs, "A time source is selected")
+	if len(got) != 1 || got[0].Result != Gap {
+		t.Errorf("selected-source check with no sources: got %+v, want one GAP", got)
+	}
+	got = findByCheck(fs, "Selected source is an approved source")
+	if len(got) != 1 || got[0].Result != Gap {
+		t.Errorf("approved-source check without a policy: got %+v, want one GAP", got)
+	}
+}
+
 func TestGenuineReachZeroStillClaimsReachZero(t *testing.T) {
 	// The mirror case: a source whose Reach column really reads 0 must
 	// keep the existing "Reach 0" wording, so the fix does not blunt

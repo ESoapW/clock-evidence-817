@@ -197,7 +197,19 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 		}
 	}
 	switch {
-	case len(sources) > 0 && selected == nil:
+	case len(sources) == 0:
+		// No source lines at all: the check must still appear as a gap.
+		// Before, this case fell through every branch and the finding
+		// silently vanished from the report, so the selected-source
+		// question went unanswered on exactly the hosts where it
+		// matters most (nothing configured or nothing captured).
+		out = append(out, Finding{
+			Check:    "A time source is selected",
+			Result:   Gap,
+			Evidence: "no source lines found in sources output",
+			Note:     "No sources are listed at all, so chrony has nothing to select as the system peer; the clock cannot be disciplined to any source.",
+		})
+	case selected == nil:
 		out = append(out, Finding{
 			Check:    "A time source is selected",
 			Result:   Gap,
