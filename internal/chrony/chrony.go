@@ -4,9 +4,23 @@
 package chrony
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
+
+// parseSeconds parses a seconds value from a chronyc field. NaN and
+// infinities parse without error in strconv.ParseFloat, but they are
+// not measurements: a field holding one must be treated as unparseable
+// (the OK flag stays false), not as a value that then passes every
+// threshold comparison, because every comparison with NaN is false.
+func parseSeconds(s string) (float64, bool) {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
+}
 
 // Tracking is the parsed content of `chronyc tracking`.
 type Tracking struct {
@@ -15,13 +29,13 @@ type Tracking struct {
 	Stratum        int     // 0 = unknown, 16 = unsynchronised
 	StratumSeen    bool    // the Stratum field was present at all
 	SystemOffset   float64 // seconds, signed: positive = fast, negative = slow
-	SystemOffsetOK bool    // the System time field parsed
+	SystemOffsetOK bool    // the System time field parsed to a finite value
 	RootDelay      float64 // seconds
 	RootDelayOK    bool    // the Root delay field parsed (a missing or
 	// unparseable value must not be reported as 0)
 	RootDispersion float64 // seconds
-	RootDispOK     bool
-	LeapStatus     string // "Normal", "Insert second", "Not synchronised", ...
+	RootDispOK     bool    // the Root dispersion field parsed to a finite value
+	LeapStatus     string  // "Normal", "Insert second", "Not synchronised", ...
 	LeapSeen       bool
 
 	// Raw evidence lines, keyed by field name, for quoting in reports.
@@ -58,7 +72,7 @@ func ParseTracking(text string) Tracking {
 			t.Raw["offset"] = strings.TrimSpace(ln)
 			f := strings.Fields(val)
 			if len(f) >= 3 {
-				if mag, err := strconv.ParseFloat(f[0], 64); err == nil {
+				if mag, ok := parseSeconds(f[0]); ok {
 					t.SystemOffset = mag
 					if f[2] == "slow" {
 						t.SystemOffset = -mag
@@ -69,7 +83,7 @@ func ParseTracking(text string) Tracking {
 		case "Root delay":
 			t.Raw["rootdelay"] = strings.TrimSpace(ln)
 			if f := strings.Fields(val); len(f) >= 1 {
-				if d, err := strconv.ParseFloat(f[0], 64); err == nil {
+				if d, ok := parseSeconds(f[0]); ok {
 					t.RootDelay = d
 					t.RootDelayOK = true
 				}
@@ -77,7 +91,7 @@ func ParseTracking(text string) Tracking {
 		case "Root dispersion":
 			t.Raw["dispersion"] = strings.TrimSpace(ln)
 			if f := strings.Fields(val); len(f) >= 1 {
-				if d, err := strconv.ParseFloat(f[0], 64); err == nil {
+				if d, ok := parseSeconds(f[0]); ok {
 					t.RootDispersion = d
 					t.RootDispOK = true
 				}

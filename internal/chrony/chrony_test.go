@@ -90,6 +90,35 @@ func TestParseTrackingRootDelayUnparseableIsNotZero(t *testing.T) {
 	}
 }
 
+func TestParseTrackingNonFiniteValuesAreNotOK(t *testing.T) {
+	// strconv.ParseFloat accepts "nan" and "inf" without error, so a
+	// corrupted capture with a non-finite value used to parse as OK:
+	// a NaN dispersion passed the threshold check (every comparison
+	// with NaN is false, so "NaN > threshold" is false) and the
+	// report printed "NaN s" as evidence. A non-finite value must be
+	// treated like an unparseable one: the OK flag stays false and
+	// the check reports a gap instead of a fabricated pass.
+	cases := []struct {
+		name string
+		text string
+		ok   func(Tracking) bool
+	}{
+		{"nan dispersion", "Root dispersion : nan seconds\n", func(tr Tracking) bool { return tr.RootDispOK }},
+		{"+Inf dispersion", "Root dispersion : +Inf seconds\n", func(tr Tracking) bool { return tr.RootDispOK }},
+		{"-inf dispersion", "Root dispersion : -inf seconds\n", func(tr Tracking) bool { return tr.RootDispOK }},
+		{"nan offset", "System time     : nan seconds fast of NTP time\n", func(tr Tracking) bool { return tr.SystemOffsetOK }},
+		{"inf offset", "System time     : inf seconds slow of NTP time\n", func(tr Tracking) bool { return tr.SystemOffsetOK }},
+		{"nan root delay", "Root delay      : nan seconds\n", func(tr Tracking) bool { return tr.RootDelayOK }},
+		{"Infinity root delay", "Root delay      : Infinity seconds\n", func(tr Tracking) bool { return tr.RootDelayOK }},
+	}
+	for _, tc := range cases {
+		tr := ParseTracking(tc.text)
+		if tc.ok(tr) {
+			t.Errorf("%s: parsed as OK, want not-OK", tc.name)
+		}
+	}
+}
+
 func TestParseSourcesHealthy(t *testing.T) {
 	srcs := ParseSources(fixture(t, "healthy.sources.txt"))
 	if len(srcs) != 2 {

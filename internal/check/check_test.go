@@ -119,6 +119,51 @@ func TestUnparseableReachIsAGapNotAReachZeroClaim(t *testing.T) {
 	}
 }
 
+func TestNonFiniteDispersionIsAGapNotAPass(t *testing.T) {
+	// A capture whose Root dispersion is "nan" must not pass the
+	// threshold check: NaN compares false against every threshold,
+	// so the pre-fix code reported a PASS with "NaN s" as evidence.
+	// The dispersion check must be a GAP, and it must be the only one.
+	tr := chrony.ParseTracking("Reference ID    : C0A80101 (ntp1.corp.example.com)\n" +
+		"Stratum         : 2\n" +
+		"System time     : 0.000123456 seconds fast of NTP time\n" +
+		"Root delay      : 0.001234567 seconds\n" +
+		"Root dispersion : nan seconds\n" +
+		"Leap status     : Normal\n")
+	srcs := chrony.ParseSources(load(t, "healthy.sources.txt"))
+	fs := Run(tr, srcs, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 1 {
+		t.Fatalf("nan dispersion: %d gaps, want exactly 1; findings: %+v", n, fs)
+	}
+	got := findByCheck(fs, "Root dispersion within local threshold")
+	if len(got) != 1 || got[0].Result != Gap {
+		t.Errorf("dispersion check with nan value: got %+v, want one GAP", got)
+	}
+	if strings.Contains(got[0].Note, "NaN") {
+		t.Errorf("dispersion note still quotes the NaN value: %q", got[0].Note)
+	}
+}
+
+func TestNonFiniteOffsetIsAGapNotAPass(t *testing.T) {
+	// Same class as the dispersion case: a "nan" System time offset
+	// must be a GAP, not a PASS with a NaN magnitude.
+	tr := chrony.ParseTracking("Reference ID    : C0A80101 (ntp1.corp.example.com)\n" +
+		"Stratum         : 2\n" +
+		"System time     : nan seconds fast of NTP time\n" +
+		"Root delay      : 0.001234567 seconds\n" +
+		"Root dispersion : 0.002345678 seconds\n" +
+		"Leap status     : Normal\n")
+	srcs := chrony.ParseSources(load(t, "healthy.sources.txt"))
+	fs := Run(tr, srcs, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 1 {
+		t.Fatalf("nan offset: %d gaps, want exactly 1; findings: %+v", n, fs)
+	}
+	got := findByCheck(fs, "System time offset magnitude")
+	if len(got) != 1 || got[0].Result != Gap {
+		t.Errorf("offset check with nan value: got %+v, want one GAP", got)
+	}
+}
+
 func TestNoSourcesStillReportsSelectedCheck(t *testing.T) {
 	// With no source lines at all, the "A time source is selected"
 	// finding used to vanish from the report entirely: no branch of
