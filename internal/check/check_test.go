@@ -164,6 +164,75 @@ func TestNonFiniteOffsetIsAGapNotAPass(t *testing.T) {
 	}
 }
 
+func TestUnparseableFieldsSayPresentNotMissing(t *testing.T) {
+	// All three numeric tracking fields present but unreadable
+	// ("?" stratum, "nan" offset, "n/a" dispersion): each finding
+	// must be a GAP quoting the actual line and saying the value
+	// could not be read, never "no <field> found in tracking output".
+	// The stratum finding must not be the "Stratum 16" unsync note.
+	tr := chrony.ParseTracking("Reference ID    : C0A80101 (ntp1.corp.example.com)\n" +
+		"Stratum         : ?\n" +
+		"System time     : nan seconds fast of NTP time\n" +
+		"Root delay      : 0.001234567 seconds\n" +
+		"Root dispersion : n/a seconds\n" +
+		"Leap status     : Normal\n")
+	srcs := chrony.ParseSources(load(t, "healthy.sources.txt"))
+	fs := Run(tr, srcs, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 3 {
+		t.Fatalf("unparseable fields: %d gaps, want exactly 3; findings: %+v", n, fs)
+	}
+	for _, want := range []struct {
+		check   string
+		rawLine string
+	}{
+		{"Clock synchronised (stratum)", "Stratum         : ?"},
+		{"Root dispersion within local threshold", "Root dispersion : n/a seconds"},
+		{"System time offset magnitude", "System time     : nan seconds fast of NTP time"},
+	} {
+		got := findByCheck(fs, want.check)
+		if len(got) != 1 || got[0].Result != Gap {
+			t.Errorf("check %q: got %+v, want one GAP", want.check, got)
+			continue
+		}
+		if !strings.Contains(got[0].Evidence, want.rawLine) {
+			t.Errorf("check %q: evidence = %q, want it to quote the line %q", want.check, got[0].Evidence, want.rawLine)
+		}
+		if strings.Contains(got[0].Evidence, "no ") && strings.Contains(got[0].Evidence, "field found") {
+			t.Errorf("check %q: evidence still claims the field is missing: %q", want.check, got[0].Evidence)
+		}
+		if !strings.Contains(got[0].Note, "could not be read as a number") {
+			t.Errorf("check %q: note = %q, want it to say the value could not be read", want.check, got[0].Note)
+		}
+	}
+	if got := findByCheck(fs, "Clock synchronised (stratum)"); len(got) == 1 && strings.Contains(got[0].Note, "Stratum 16") {
+		t.Errorf("stratum finding uses the unsync note for an unreadable value: %q", got[0].Note)
+	}
+}
+
+func TestMissingFieldsStillSayNotFound(t *testing.T) {
+	// The mirror case: with the three numeric lines genuinely absent,
+	// the findings must keep the "no <field> found" wording, so the
+	// missing/unreadable distinction is pinned on both sides.
+	tr := chrony.ParseTracking("")
+	fs := Run(tr, nil, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 6 {
+		t.Fatalf("missing fields, no sources: %d gaps, want 6; findings: %+v", n, fs)
+	}
+	for _, want := range []struct {
+		check    string
+		evidence string
+	}{
+		{"Clock synchronised (stratum)", "no Stratum field found in tracking output"},
+		{"Root dispersion within local threshold", "no Root dispersion field found in tracking output"},
+		{"System time offset magnitude", "no System time field found in tracking output"},
+	} {
+		got := findByCheck(fs, want.check)
+		if len(got) != 1 || got[0].Result != Gap || got[0].Evidence != want.evidence {
+			t.Errorf("check %q: got %+v, want one GAP with evidence %q", want.check, got, want.evidence)
+		}
+	}
+}
+
 func TestNoSourcesStillReportsSelectedCheck(t *testing.T) {
 	// With no source lines at all, the "A time source is selected"
 	// finding used to vanish from the report entirely: no branch of

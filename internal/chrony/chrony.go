@@ -24,17 +24,22 @@ func parseSeconds(s string) (float64, bool) {
 
 // Tracking is the parsed content of `chronyc tracking`.
 type Tracking struct {
-	ReferenceID    string  // e.g. "C0A80101 (ntp1.corp.example.com)" or "00000000 ()"
-	ReferenceName  string  // name/IP inside the parentheses, "" if none
-	Stratum        int     // 0 = unknown, 16 = unsynchronised
-	StratumSeen    bool    // the Stratum field was present at all
-	SystemOffset   float64 // seconds, signed: positive = fast, negative = slow
-	SystemOffsetOK bool    // the System time field parsed to a finite value
-	RootDelay      float64 // seconds
-	RootDelayOK    bool    // the Root delay field parsed (a missing or
+	ReferenceID   string // e.g. "C0A80101 (ntp1.corp.example.com)" or "00000000 ()"
+	ReferenceName string // name/IP inside the parentheses, "" if none
+	Stratum       int    // 0 = unknown, 16 = unsynchronised
+	StratumSeen   bool   // the Stratum line was present at all
+	StratumOK     bool   // the Stratum field parsed to an integer (a
+	// present-but-unreadable value must not be reported as "no Stratum
+	// field found", nor as stratum 0)
+	SystemOffset     float64 // seconds, signed: positive = fast, negative = slow
+	SystemOffsetOK   bool    // the System time field parsed to a finite value
+	SystemOffsetSeen bool    // the System time line was present at all
+	RootDelay        float64 // seconds
+	RootDelayOK      bool    // the Root delay field parsed (a missing or
 	// unparseable value must not be reported as 0)
 	RootDispersion float64 // seconds
 	RootDispOK     bool    // the Root dispersion field parsed to a finite value
+	RootDispSeen   bool    // the Root dispersion line was present at all
 	LeapStatus     string  // "Normal", "Insert second", "Not synchronised", ...
 	LeapSeen       bool
 
@@ -62,14 +67,16 @@ func ParseTracking(text string) Tracking {
 				}
 			}
 		case "Stratum":
+			t.StratumSeen = true
 			if n, err := strconv.Atoi(val); err == nil {
 				t.Stratum = n
-				t.StratumSeen = true
+				t.StratumOK = true
 			}
 			t.Raw["stratum"] = strings.TrimSpace(ln)
 		case "System time":
 			// "0.000123456 seconds fast of NTP time" / "... slow of NTP time"
 			t.Raw["offset"] = strings.TrimSpace(ln)
+			t.SystemOffsetSeen = true
 			f := strings.Fields(val)
 			if len(f) >= 3 {
 				if mag, ok := parseSeconds(f[0]); ok {
@@ -90,6 +97,7 @@ func ParseTracking(text string) Tracking {
 			}
 		case "Root dispersion":
 			t.Raw["dispersion"] = strings.TrimSpace(ln)
+			t.RootDispSeen = true
 			if f := strings.Fields(val); len(f) >= 1 {
 				if d, ok := parseSeconds(f[0]); ok {
 					t.RootDispersion = d

@@ -119,6 +119,58 @@ func TestParseTrackingNonFiniteValuesAreNotOK(t *testing.T) {
 	}
 }
 
+func TestParseTrackingUnparseableFieldsAreSeenNotOK(t *testing.T) {
+	// A field whose line is present but whose value cannot be parsed
+	// ("?", "n/a", "nan", an overflowing number) must be recorded as
+	// seen-but-not-OK: the checks and the report must say the value
+	// could not be read, not claim the field was absent. A genuinely
+	// missing line is seen=false; a healthy line is seen=true/OK=true.
+	cases := []struct {
+		name string
+		text string
+		seen func(Tracking) bool
+		ok   func(Tracking) bool
+	}{
+		{"question-mark stratum", "Stratum         : ?\n",
+			func(tr Tracking) bool { return tr.StratumSeen },
+			func(tr Tracking) bool { return tr.StratumOK }},
+		{"empty stratum", "Stratum         :\n",
+			func(tr Tracking) bool { return tr.StratumSeen },
+			func(tr Tracking) bool { return tr.StratumOK }},
+		{"nan offset", "System time     : nan seconds fast of NTP time\n",
+			func(tr Tracking) bool { return tr.SystemOffsetSeen },
+			func(tr Tracking) bool { return tr.SystemOffsetOK }},
+		{"n/a dispersion", "Root dispersion : n/a seconds\n",
+			func(tr Tracking) bool { return tr.RootDispSeen },
+			func(tr Tracking) bool { return tr.RootDispOK }},
+		{"overflowing dispersion", "Root dispersion : 1e999 seconds\n",
+			func(tr Tracking) bool { return tr.RootDispSeen },
+			func(tr Tracking) bool { return tr.RootDispOK }},
+	}
+	for _, tc := range cases {
+		tr := ParseTracking(tc.text)
+		if !tc.seen(tr) {
+			t.Errorf("%s: seen = false, want true (the line is present)", tc.name)
+		}
+		if tc.ok(tr) {
+			t.Errorf("%s: parsed as OK, want not-OK", tc.name)
+		}
+	}
+
+	// Genuinely missing lines: nothing seen, nothing OK.
+	tr := ParseTracking("")
+	if tr.StratumSeen || tr.StratumOK || tr.SystemOffsetSeen || tr.SystemOffsetOK || tr.RootDispSeen || tr.RootDispOK {
+		t.Errorf("empty input: seen/OK flags = %+v, want all false", tr)
+	}
+
+	// Healthy fixture: every numeric field seen and OK.
+	tr = ParseTracking(fixture(t, "healthy.tracking.txt"))
+	if !tr.StratumSeen || !tr.StratumOK || !tr.SystemOffsetSeen || !tr.SystemOffsetOK || !tr.RootDispSeen || !tr.RootDispOK {
+		t.Errorf("healthy fixture: seen/OK flags = stratum %v/%v, offset %v/%v, dispersion %v/%v, want all true",
+			tr.StratumSeen, tr.StratumOK, tr.SystemOffsetSeen, tr.SystemOffsetOK, tr.RootDispSeen, tr.RootDispOK)
+	}
+}
+
 func TestParseSourcesHealthy(t *testing.T) {
 	srcs := ParseSources(fixture(t, "healthy.sources.txt"))
 	if len(srcs) != 2 {

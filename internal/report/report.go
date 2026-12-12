@@ -35,8 +35,10 @@ func Render(in Input) string {
 
 	b.WriteString("## Host facts (from the snapshot)\n\n")
 	fmt.Fprintf(&b, "- Reference ID: %s\n", orDash(t.ReferenceID))
-	if t.StratumSeen {
+	if t.StratumOK {
 		fmt.Fprintf(&b, "- Stratum: %d\n", t.Stratum)
+	} else if t.StratumSeen {
+		b.WriteString("- Stratum: present but could not be parsed\n")
 	} else {
 		b.WriteString("- Stratum: not present in output\n")
 	}
@@ -46,11 +48,15 @@ func Render(in Input) string {
 			dir = "slow"
 		}
 		fmt.Fprintf(&b, "- System time offset: %.6f s (%s of NTP time)\n", abs(t.SystemOffset), dir)
+	} else if t.SystemOffsetSeen {
+		b.WriteString("- System time offset: present but could not be parsed\n")
 	} else {
 		b.WriteString("- System time offset: not present in output\n")
 	}
 	if t.RootDispOK {
 		fmt.Fprintf(&b, "- Root dispersion: %.6f s\n", t.RootDispersion)
+	} else if t.RootDispSeen {
+		b.WriteString("- Root dispersion: present but could not be parsed\n")
 	}
 	// Root delay is printed only when the field actually parsed: a missing
 	// or unparseable value must not be reported as 0.000000 s in an

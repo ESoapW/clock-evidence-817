@@ -56,6 +56,15 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 			Evidence: "no Stratum field found in tracking output",
 			Note:     "Without a stratum the snapshot cannot show the clock is synchronised at all.",
 		})
+	case !t.StratumOK:
+		// The line is present but its value is not a number: say so and
+		// quote the line, instead of claiming the field is absent.
+		out = append(out, Finding{
+			Check:    "Clock synchronised (stratum)",
+			Result:   Gap,
+			Evidence: t.Raw["stratum"],
+			Note:     "The Stratum value in this capture could not be read as a number, so the snapshot cannot show whether the clock is synchronised. Re-capture the tracking output and check the line.",
+		})
 	case t.Stratum == 0 || t.Stratum >= 16:
 		out = append(out, Finding{
 			Check:    "Clock synchronised (stratum)",
@@ -99,12 +108,22 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 
 	// 3. Root dispersion against the tool's configurable default.
 	switch {
-	case !t.RootDispOK:
+	case !t.RootDispSeen:
 		out = append(out, Finding{
 			Check:    "Root dispersion within local threshold",
 			Result:   Gap,
 			Evidence: "no Root dispersion field found in tracking output",
 			Note:     "Root dispersion bounds the estimated worst-case clock error; auditors may ask for it when accuracy claims are made.",
+		})
+	case !t.RootDispOK:
+		// The line is present but its value is not a finite number
+		// ("nan", "n/a", ...): quote the line instead of claiming the
+		// field is absent.
+		out = append(out, Finding{
+			Check:    "Root dispersion within local threshold",
+			Result:   Gap,
+			Evidence: t.Raw["dispersion"],
+			Note:     "The Root dispersion value in this capture could not be read as a number, so the snapshot cannot evidence the worst-case clock error. Re-capture the tracking output and check the line.",
 		})
 	case t.RootDispersion > opts.MaxRootDispersion:
 		out = append(out, Finding{
@@ -124,12 +143,21 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 
 	// 4. System time offset magnitude (always reported).
 	switch {
-	case !t.SystemOffsetOK:
+	case !t.SystemOffsetSeen:
 		out = append(out, Finding{
 			Check:    "System time offset magnitude",
 			Result:   Gap,
 			Evidence: "no System time field found in tracking output",
 			Note:     "The current offset is the most basic accuracy figure in the snapshot.",
+		})
+	case !t.SystemOffsetOK:
+		// The line is present but its value is not a finite number:
+		// quote the line instead of claiming the field is absent.
+		out = append(out, Finding{
+			Check:    "System time offset magnitude",
+			Result:   Gap,
+			Evidence: t.Raw["offset"],
+			Note:     "The System time value in this capture could not be read as a number, so the snapshot cannot evidence the current offset. Re-capture the tracking output and check the line.",
 		})
 	case math.Abs(t.SystemOffset) > opts.MaxSystemOffset:
 		out = append(out, Finding{
