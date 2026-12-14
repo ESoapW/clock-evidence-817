@@ -27,8 +27,9 @@ Scope: a single-host, single-moment snapshot parsed from captured `chronyc track
 | Time sources reachable | PASS | `2 source(s) listed, all with Reach > 0` | Every configured source answered at least one of the last 8 polls. |
 | A time source is selected | PASS | `^* time1.google.com              1   6   377     9    +12us[  +15us] +/-  234us` | Source time1.google.com is the selected system peer. |
 | Selected source is an approved source | GAP | `^* time1.google.com              1   6   377     9    +12us[  +15us] +/-  234us` | Selected source time1.google.com is NOT on the approved list (ntp1.corp.example.com, ntp2.corp.example.com). This is the classic configuration-drift finding: the host is synchronised, but to a source the organisation never approved. |
+| Sources not rejected by chronyd | PASS | `2 source(s) listed, none marked as a falseticker (x) or too variable (~)` | No listed source is marked as a falseticker (x) or as too variable (~). |
 
-Summary: 6 check(s) passed, 1 gap(s), 0 not checked, out of 7 findings.
+Summary: 7 check(s) passed, 1 gap(s), 0 not checked, out of 8 findings.
 
 Verdict: 1 gap(s) an auditor is likely to raise from this snapshot. Fix the configuration causes, then re-capture and re-scan.
 

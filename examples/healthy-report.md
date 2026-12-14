@@ -27,8 +27,9 @@ Scope: a single-host, single-moment snapshot parsed from captured `chronyc track
 | Time sources reachable | PASS | `2 source(s) listed, all with Reach > 0` | Every configured source answered at least one of the last 8 polls. |
 | A time source is selected | PASS | `^* ntp1.corp.example.com         1   6   377    23   +123us[ +234us] +/-  567us` | Source ntp1.corp.example.com is the selected system peer. |
 | Selected source is an approved source | PASS | `^* ntp1.corp.example.com         1   6   377    23   +123us[ +234us] +/-  567us` | Selected source ntp1.corp.example.com is on the approved list (ntp1.corp.example.com, ntp2.corp.example.com). |
+| Sources not rejected by chronyd | PASS | `2 source(s) listed, none marked as a falseticker (x) or too variable (~)` | No listed source is marked as a falseticker (x) or as too variable (~). |
 
-Summary: 7 check(s) passed, 0 gap(s), 0 not checked, out of 7 findings.
+Summary: 8 check(s) passed, 0 gap(s), 0 not checked, out of 8 findings.
 
 Verdict: no gaps found in this snapshot. That is a statement about this moment only; see the next section for the evidence an auditor will still require.
 

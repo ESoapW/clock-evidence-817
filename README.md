@@ -30,6 +30,14 @@ Checks performed:
 - Every source with Reach 0 (the Reach column is octal) flagged individually.
   A Reach value that cannot be read as octal is flagged as a gap of its own
   (the snapshot cannot evidence reachability), not reported as Reach 0.
+- Sources chronyd itself rejects are flagged: a source marked `x`
+  (falseticker: its time disagrees with a majority of the other sources)
+  or `~` (its time is too variable to use) is a gap, even when it answers
+  every poll (Reach 377). A `?` source is not flagged by this check: it
+  also covers sources with too few measurements yet, and an unreachable
+  `?` source is already caught by the Reach 0 finding. With no sources
+  listed at all this check is NOT CHECKED; the missing-sources gap is
+  reported by the reachability check.
 - Sources present but none selected (`^*`) flagged; if no sources are
   listed at all, the selected-source check is a gap too (it used to
   disappear from the report in that case).

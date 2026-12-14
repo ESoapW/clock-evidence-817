@@ -285,6 +285,55 @@ func Run(t chrony.Tracking, sources []chrony.Source, pol *policy.Policy, opts Op
 		})
 	}
 
+	// 8. No source is rejected by chronyd as a falseticker or too
+	// variable. A source can answer every poll (Reach 377) and still be
+	// unusable: chronyd marks it 'x' when its time disagrees with a
+	// majority of the other sources, and '~' when its time varies too
+	// much to use. The reachability check above cannot see that, so a
+	// host syncing next to a falseticker would otherwise get a clean
+	// report on source quality. (chronyc(1), "sources": 'x' =
+	// falseticker, '~' = too much variability.) The '?' state is
+	// deliberately not flagged here: it also covers sources that simply
+	// have too few measurements yet, e.g. just after chronyd started,
+	// and an unreachable '?' source is already caught by the Reach 0
+	// finding.
+	if len(sources) == 0 {
+		out = append(out, Finding{
+			Check:    "Sources not rejected by chronyd",
+			Result:   NotChecked,
+			Evidence: "no source lines found in sources output",
+			Note:     "With no sources listed there is nothing to check for rejection; the missing-sources gap is reported by the reachability check.",
+		})
+	} else {
+		rejected := 0
+		for _, s := range sources {
+			var reason string
+			switch s.State {
+			case 'x':
+				reason = "a falseticker: chronyd considers its time inconsistent with a majority of the other sources"
+			case '~':
+				reason = "too variable: chronyd considers its time too variable to use for synchronisation"
+			default:
+				continue
+			}
+			rejected++
+			out = append(out, Finding{
+				Check:    "Sources not rejected by chronyd",
+				Result:   Gap,
+				Evidence: s.Raw,
+				Note:     fmt.Sprintf("Source %s is marked %q (%s), so chronyd excludes it from synchronisation. A configured source that chronyd itself rejects should be investigated, repaired or removed from the configuration; leaving it in place means the host keeps polling a source it will never use.", s.Name, string(s.State), reason),
+			})
+		}
+		if rejected == 0 {
+			out = append(out, Finding{
+				Check:    "Sources not rejected by chronyd",
+				Result:   Pass,
+				Evidence: fmt.Sprintf("%d source(s) listed, none marked as a falseticker (x) or too variable (~)", len(sources)),
+				Note:     "No listed source is marked as a falseticker (x) or as too variable (~).",
+			})
+		}
+	}
+
 	return out
 }
 

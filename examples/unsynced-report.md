@@ -28,8 +28,9 @@ Scope: a single-host, single-moment snapshot parsed from captured `chronyc track
 | Time sources reachable | GAP | `^? ntp2.corp.example.com         0   6     0     -     +0ns[   +0ns] +/-    0ns` | Source ntp2.corp.example.com has Reach 0: none of the last 8 polls succeeded. Either the source is down, blocked, or the configuration is stale. |
 | A time source is selected | GAP | `sources are listed but none carries the '*' selected state` | chrony has not selected any source to discipline the clock, whatever the configured list says. |
 | Selected source is an approved source | NOT CHECKED | `no selected source to compare against the policy` | Policy comparison is only meaningful once a source is selected. |
+| Sources not rejected by chronyd | PASS | `2 source(s) listed, none marked as a falseticker (x) or too variable (~)` | No listed source is marked as a falseticker (x) or as too variable (~). |
 
-Summary: 1 check(s) passed, 6 gap(s), 1 not checked, out of 8 findings.
+Summary: 2 check(s) passed, 6 gap(s), 1 not checked, out of 9 findings.
 
 Verdict: 6 gap(s) an auditor is likely to raise from this snapshot. Fix the configuration causes, then re-capture and re-scan.
 
