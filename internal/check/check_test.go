@@ -396,3 +396,49 @@ func TestGenuineReachZeroStillClaimsReachZero(t *testing.T) {
 		}
 	}
 }
+
+func TestPeerOnlyHostHasNoGaps(t *testing.T) {
+	// End-to-end version of the parser fix: a host whose only time
+	// source is an NTP peer (selected `=*`, on the approved list) used
+	// to get "no source lines found" gaps from the reachability and
+	// selected-source checks, because peer lines were invisible to the
+	// parser. It must now be a clean 0-gap host, with the selected
+	// peer named in the selected-source and approved-source findings.
+	tr := chrony.ParseTracking(load(t, "healthy.tracking.txt"))
+	srcs := chrony.ParseSources("MS Name/IP address  Stratum Poll Reach LastRx Last sample\n" +
+		"=* ntp1.corp.example.com         2   6   377    30   +100us[ +100us] +/-  500us\n" +
+		"=+ ntp2.corp.example.com         2   6   377    31   +101us[ +101us] +/-  501us\n")
+	fs := Run(tr, srcs, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 0 {
+		t.Fatalf("peer-only host: %d gaps, want 0; findings: %+v", n, fs)
+	}
+	got := findByCheck(fs, "A time source is selected")
+	if len(got) != 1 || got[0].Result != Pass || !strings.Contains(got[0].Evidence, "=* ntp1.corp.example.com") {
+		t.Errorf("selected-source check for a peer-only host: got %+v, want one PASS quoting the peer line", got)
+	}
+	got = findByCheck(fs, "Selected source is an approved source")
+	if len(got) != 1 || got[0].Result != Pass {
+		t.Errorf("approved-source check for a selected peer: got %+v, want one PASS", got)
+	}
+	got = findByCheck(fs, "Time sources reachable")
+	if len(got) != 1 || got[0].Result != Pass || !strings.Contains(got[0].Evidence, "2 source(s) listed") {
+		t.Errorf("reachability for a peer-only host: got %+v, want one PASS counting 2 sources", got)
+	}
+}
+
+func TestPeerOnlyHostUnapprovedPeerIsAGap(t *testing.T) {
+	// The mirror case: a peer-only host whose selected peer is not on
+	// the approved list must get exactly one gap, the approved-source
+	// one, so peers are not silently exempt from policy comparison.
+	tr := chrony.ParseTracking(load(t, "healthy.tracking.txt"))
+	srcs := chrony.ParseSources("MS Name/IP address  Stratum Poll Reach LastRx Last sample\n" +
+		"=* peer3.corp.example.com        2   6   377    30   +100us[ +100us] +/-  500us\n")
+	fs := Run(tr, srcs, corpPolicy(t), Options{MaxRootDispersion: 1.0, MaxSystemOffset: 1.0})
+	if n := Gaps(fs); n != 1 {
+		t.Fatalf("unapproved peer: %d gaps, want exactly 1; findings: %+v", n, fs)
+	}
+	got := findByCheck(fs, "Selected source is an approved source")
+	if len(got) != 1 || got[0].Result != Gap || !strings.Contains(got[0].Note, "NOT on the approved list") {
+		t.Errorf("approved-source check for an unapproved peer: got %+v, want one GAP", got)
+	}
+}

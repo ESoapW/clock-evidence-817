@@ -230,6 +230,76 @@ func TestParseSourcesBareCaretAlone(t *testing.T) {
 	}
 }
 
+func TestParseSourcesPeerLinesAreSources(t *testing.T) {
+	// chronyc(1) "sources": the M column is '^' server, '=' peer, '#'
+	// local reference clock. Peer lines have the same columns and the
+	// same selection-state meanings as server lines, so they are
+	// sources. A reference-clock line is not: its name is a reference
+	// ID (GPS0), not a host. This input mirrors the manual's own
+	// example shape (a `#* GPS0` line above `^?`/`^+` server lines)
+	// with two peers added; pre-fix, the peers were invisible and a
+	// peer-only host got "no source lines found" gaps.
+	srcs := ParseSources("MS Name/IP address         Stratum Poll Reach LastRx Last sample\n" +
+		"===============================================================================\n" +
+		"#* GPS0                          0   4   377    11   -479ns[ -621ns] +/-  134ns\n" +
+		"^? foo.example.net               2   6   377    23   -923us[ -924us] +/-  43ms\n" +
+		"^+ bar.example.net               1   6   377    21  -2629us[-2619us] +/-  86ms\n" +
+		"=* peer1.corp.example.com        2   6   377    30   +100us[ +100us] +/-  500us\n" +
+		"=+ peer2.corp.example.com        2   6   377    31   +101us[ +101us] +/-  501us\n")
+	if len(srcs) != 4 {
+		t.Fatalf("got %d sources, want 4 (2 servers + 2 peers, no reference clock)", len(srcs))
+	}
+	want := []struct {
+		name     string
+		state    byte
+		selected bool
+		reach    int64
+	}{
+		{"foo.example.net", '?', false, 0o377},
+		{"bar.example.net", '+', false, 0o377},
+		{"peer1.corp.example.com", '*', true, 0o377},
+		{"peer2.corp.example.com", '+', false, 0o377},
+	}
+	for i, w := range want {
+		s := srcs[i]
+		if s.Name != w.name || s.State != w.state || s.Selected() != w.selected || s.Reach != w.reach || !s.ReachOK {
+			t.Errorf("source %d = %+v, want name %q state %q selected %v reach %o", i, s, w.name, string(w.state), w.selected, w.reach)
+		}
+	}
+	for _, s := range srcs {
+		if s.Name == "GPS0" {
+			t.Errorf("reference clock GPS0 parsed as a source: %+v", s)
+		}
+	}
+}
+
+func TestParseSourcesReferenceClockAloneIsNoSources(t *testing.T) {
+	// A host disciplined to a local reference clock lists only a '#'
+	// line; it must still report "no source lines" (the reference
+	// clock is not a source this tool can check), not silently count
+	// GPS0 as a source.
+	srcs := ParseSources("MS Name/IP address         Stratum Poll Reach LastRx Last sample\n" +
+		"#* GPS0                          0   4   377    11   -479ns[ -621ns] +/-  134ns\n")
+	if len(srcs) != 0 {
+		t.Errorf("reference-clock line parsed as %d sources, want 0", len(srcs))
+	}
+}
+
+func TestParseSourcesBareEqualsLineDoesNotPanic(t *testing.T) {
+	// Mirror of the bare-"^" case: a mode/state field that is a bare
+	// "=" (no state character) must be skipped, not panic on f[0][1],
+	// and must not take the valid peer on the next line down with it.
+	srcs := ParseSources("MS Name/IP address  Stratum Poll Reach LastRx Last sample\n" +
+		"=  peer1.corp.example.com         2   6   377    30   +100us[ +100us] +/-  500us\n" +
+		"=* peer2.corp.example.com         2   6   377    31   +101us[ +101us] +/-  501us\n")
+	if len(srcs) != 1 {
+		t.Fatalf("got %d sources, want 1 (only the well-formed peer line)", len(srcs))
+	}
+	if srcs[0].Name != "peer2.corp.example.com" || !srcs[0].Selected() {
+		t.Errorf("surviving source = %+v, want the selected peer2 line", srcs[0])
+	}
+}
+
 func TestParseSourcesUnparseableReachIsNotZero(t *testing.T) {
 	// A Reach value that is not valid octal ("---" from a truncated
 	// capture, "888" with non-octal digits) used to fail the octal

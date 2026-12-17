@@ -132,19 +132,27 @@ type Source struct {
 func (s Source) Selected() bool { return s.State == '*' }
 
 // ParseSources parses the lines of `chronyc sources` output. Header and
-// separator lines are ignored; only lines beginning with '^' are sources.
+// separator lines are ignored; only server lines (mode '^') and peer
+// lines (mode '=') are sources. A local reference clock ('#' mode, e.g.
+// a selected `#* GPS0` line) is deliberately not a source here: its name
+// is a reference ID, not a host, so the approved-source check could not
+// compare it against a policy by name, and a host disciplined to a GPS
+// receiver would otherwise be flagged as using an unapproved source.
+// (chronyc(1), "sources": the M column is '^' server, '=' peer, '#'
+// local reference clock.)
 func ParseSources(text string) []Source {
 	var out []Source
 	for _, ln := range strings.Split(text, "\n") {
 		trimmed := strings.TrimSpace(ln)
-		if !strings.HasPrefix(trimmed, "^") || len(trimmed) < 2 {
+		if len(trimmed) < 2 || (trimmed[0] != '^' && trimmed[0] != '=') {
 			continue
 		}
 		f := strings.Fields(trimmed)
 		if len(f) < 6 || len(f[0]) < 2 {
 			// Not a source line: too few fields, or the mode/state field
-			// is a bare "^" with no state character (f[0][1] below would
-			// panic). Malformed lines are skipped, as with headers.
+			// is a bare "^" or "=" with no state character (f[0][1]
+			// below would panic). Malformed lines are skipped, as with
+			// headers.
 			continue
 		}
 		s := Source{

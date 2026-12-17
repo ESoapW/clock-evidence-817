@@ -30,6 +30,12 @@ Checks performed:
 - Every source with Reach 0 (the Reach column is octal) flagged individually.
   A Reach value that cannot be read as octal is flagged as a gap of its own
   (the snapshot cannot evidence reachability), not reported as Reach 0.
+- NTP peers count as sources: a `=` line in `chronyc sources` (a peer, as
+  opposed to a `^` server) is parsed, checked and policy-compared like any
+  server, including for the selected-source check. A locally connected
+  reference clock (`#`, e.g. `#* GPS0`) is not counted as a source: its name
+  is a reference ID, not a host, so it cannot be compared against an
+  approved-source list by name.
 - Sources chronyd itself rejects are flagged: a source marked `x`
   (falseticker: its time disagrees with a majority of the other sources)
   or `~` (its time is too variable to use) is a gap, even when it answers
